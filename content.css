@@ -424,6 +424,16 @@ html[dark] #wlp-panel .wlp-danger:not(:disabled) {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+/* The guide drawer's empty layer sits over the row checkboxes; let clicks through it
+   but keep the guide's own (slotted) content interactive. */
+html[data-wlp-watch-later] tp-yt-app-drawer,
+html[data-wlp-watch-later] tp-yt-app-drawer > #contentContainer,
+html[data-wlp-watch-later] tp-yt-app-drawer > #scrim {
+  pointer-events: none;
+}
+html[data-wlp-watch-later] tp-yt-app-drawer > #contentContainer > * {
+  pointer-events: auto;
+}
 .wlp-select {
   box-sizing: border-box;
   flex: 0 0 18px;
@@ -431,6 +441,9 @@ html[dark] #wlp-panel .wlp-danger:not(:disabled) {
   width: 18px;
   height: 18px;
   margin: 8px;
+  position: relative;
+  z-index: 2147483647;
+  pointer-events: auto !important;
   cursor: pointer;
   accent-color: #3ea6ff;
 }
