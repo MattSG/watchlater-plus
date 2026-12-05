@@ -15,7 +15,8 @@ function calver(
   return `${date.getUTCFullYear()}.${date.getUTCMonth() + 1}.${date.getUTCDate()}.${build}`;
 }
 
-async function build() {
+async function build(output = path.join(root, 'dist')) {
+  // Tests build into a temporary directory; real builds write into dist/.
   const manifest = JSON.parse(
     await readFile(path.join(root, 'manifest.json'), 'utf8'),
   );
@@ -33,7 +34,7 @@ async function build() {
       'BUILD_VERSION must contain four browser-compatible numeric components.',
     );
   for (const browser of ['chrome', 'firefox']) {
-    const directory = path.join(root, 'dist', browser);
+    const directory = path.join(output, browser);
     await mkdir(directory, { recursive: true });
     const browserManifest = structuredClone(manifest);
     browserManifest.version = version;
@@ -59,8 +60,7 @@ async function build() {
       entries['manifest.json'],
     );
     const archive = path.join(
-      root,
-      'dist',
+      output,
       `watchlater-plus-${browser}-${version}.${browser === 'firefox' ? 'xpi' : 'zip'}`,
     );
     await writeFile(archive, zipSync(entries));

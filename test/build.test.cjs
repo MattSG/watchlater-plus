@@ -1,6 +1,7 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { readFile } = require('node:fs/promises');
+const { readFile, mkdtemp, rm } = require('node:fs/promises');
+const { tmpdir } = require('node:os');
 const path = require('node:path');
 const { unzipSync } = require('fflate');
 const { build, calver } = require('../scripts/build.cjs');
@@ -13,14 +14,13 @@ test('CalVer uses UTC and a browser-compatible build sequence', () => {
 });
 
 test('browser packages contain only runtime files and correct browser metadata', async () => {
-  const version = await build();
+  const dist = await mkdtemp(path.join(tmpdir(), 'wlp-build-'));
+  const version = await build(dist);
   for (const browser of ['chrome', 'firefox']) {
     const archive = unzipSync(
       await readFile(
         path.join(
-          __dirname,
-          '..',
-          'dist',
+          dist,
           `watchlater-plus-${browser}-${version}.${browser === 'firefox' ? 'xpi' : 'zip'}`,
         ),
       ),
@@ -51,4 +51,5 @@ test('browser packages contain only runtime files and correct browser metadata',
       );
     } else assert.equal(manifest.browser_specific_settings, undefined);
   }
+  await rm(dist, { recursive: true, force: true });
 });

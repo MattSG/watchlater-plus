@@ -376,6 +376,9 @@ html[dark] #wlp-panel .wlp-danger:not(:disabled) {
   margin-top: 12px;
   border-top: 1px solid var(--wlp-line);
 }
+#wlp-panel .wlp-age label {
+  color: var(--wlp-text);
+}
 #wlp-panel [data-action='tools'] > span {
   display: inline-block;
   transition: transform 140ms ease-out;

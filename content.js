@@ -44,12 +44,28 @@
   const status = (text) => {
     if (panel) panel.querySelector('[role=status]').textContent = text;
   };
+  const MAX_RECOVERY = 500;
+  const saveFirstSeen = () =>
+    extension.storage.local
+      .set({ firstSeen })
+      .catch(() => status('Could not save first-seen dates.'));
+  const saveRecovery = () =>
+    extension.storage.local
+      .set({ recovery })
+      .catch(() => status('Could not save recovery links.'));
+  const trimRecovery = (entries) =>
+    entries.length > MAX_RECOVERY ? entries.slice(-MAX_RECOVERY) : entries;
   extension.storage.local
     .get(['firstSeen', 'recovery'])
     .then((data) => {
       firstSeen = data.firstSeen || {};
       recovery = Array.isArray(data.recovery) ? data.recovery : [];
       ready = true;
+      const trimmed = trimRecovery(recovery);
+      if (trimmed.length !== recovery.length) {
+        recovery = trimmed;
+        void saveRecovery();
+      }
       refresh();
     })
     .catch(() => status('Local storage unavailable. Reload the extension.'));
@@ -178,7 +194,6 @@
               min="1"
               step="1"
               value="90"
-              aria-label="First seen more than this many days ago"
             /><span>days ago</span><button data-action="age">Select old</button>
           </div>
           <button data-action="export">Export links</button>
@@ -364,10 +379,7 @@
       .filter(Boolean);
     const ids = new Set(records.map((v) => v.id));
     for (const id of selected) if (!ids.has(id)) selected.delete(id);
-    if (changed)
-      extension.storage.local
-        .set({ firstSeen })
-        .catch(() => status('Could not save first-seen dates.'));
+    if (changed) void saveFirstSeen();
     const channelSelect = panel.querySelector('#wlp-channel');
     const channels = [
       ...new Set(records.map((v) => v.channel).filter(Boolean)),
@@ -592,109 +604,124 @@
   }
 
   async function handle(action) {
-    if (action === 'stopLoad') {
-      loadStopped = true;
-      status('Stopping playlist loading…');
-      return;
+    switch (action) {
+      case 'stopLoad':
+        loadStopped = true;
+        status('Stopping playlist loading…');
+        return;
+      case 'stop':
+        stopped = true;
+        status('Stopping after the current video…');
+        return;
+      case 'dismissNotice':
+        dismissedNotice = noticeText;
+        panel.querySelector('.wlp-warning').hidden = true;
+        return;
+      case 'tools':
+        // The drawer must stay usable while a removal or load-all is busy.
+        toggleDrawer();
+        return;
+      default:
+        break;
     }
-    if (action === 'stop') {
-      stopped = true;
-      status('Stopping after the current video…');
-      return;
-    }
-    if (action === 'dismissNotice') {
-      dismissedNotice = noticeText;
-      panel.querySelector('.wlp-warning').hidden = true;
-      return;
-    }
-    if (busy || sorting || (loadingAll && action !== 'tools')) return;
-    if (action === 'play' || action === 'shuffle') {
-      const target = playback.get(action);
-      if (target?.isConnected) target.click();
-      else {
-        status('Playback controls changed. Refresh YouTube and try again.');
-        refresh();
-      }
-      return;
-    }
-    if (action === 'tools') toggleDrawer();
-    if (action === 'all') records.forEach((v) => selected.add(v.id));
-    if (action === 'none') selected.clear();
-    if (action === 'channel') {
-      const channel = panel.querySelector('#wlp-channel').value;
-      if (!channel) {
-        status('Choose a channel first.');
+    if (busy || sorting || loadingAll) return;
+    switch (action) {
+      case 'play':
+      case 'shuffle': {
+        const target = playback.get(action);
+        if (target?.isConnected) target.click();
+        else {
+          status('Playback controls changed. Refresh YouTube and try again.');
+          refresh();
+        }
         return;
       }
-      selected.clear();
-      records
-        .filter((v) => v.channel === channel)
-        .forEach((v) => selected.add(v.id));
-      status(
-        `Selected ${selected.size} loaded videos from ${channel}. Review before removing.`,
-      );
-    }
-    if (action === 'loadAll') {
-      await loadEntirePlaylist();
-      return;
-    }
-    if (action === 'exportRecovery')
-      downloadLinks(recovery, 'watch-later-recovery.txt');
-    if (
-      action === 'clearRecovery' &&
-      window.confirm(
-        'Clear saved recovery links? This does not change your YouTube playlist.',
-      )
-    ) {
-      try {
-        await extension.storage.local.set({ recovery: [] });
-        recovery = [];
-        renderRecovery();
-      } catch {
-        status('Could not clear recovery links.');
+      case 'all':
+        records.forEach((v) => selected.add(v.id));
+        break;
+      case 'none':
+        selected.clear();
+        break;
+      case 'channel': {
+        const channel = panel.querySelector('#wlp-channel').value;
+        if (!channel) {
+          status('Choose a channel first.');
+          return;
+        }
+        selected.clear();
+        records
+          .filter((v) => v.channel === channel)
+          .forEach((v) => selected.add(v.id));
+        status(
+          `Selected ${selected.size} loaded videos from ${channel}. Review before removing.`,
+        );
+        break;
       }
-    }
-    if (action === 'watched') {
-      selected.clear();
-      records
-        .filter((v) => v.progress >= 100)
-        .forEach((v) => selected.add(v.id));
-    }
-    if (action === 'age') {
-      const days = Number(panel.querySelector('#wlp-days').value);
-      if (!Number.isInteger(days) || days < 1) {
-        status('Enter a whole number of days greater than zero.');
+      case 'loadAll':
+        await loadEntirePlaylist();
         return;
+      case 'exportRecovery':
+        downloadLinks(recovery, 'watch-later-recovery.txt');
+        break;
+      case 'clearRecovery': {
+        if (
+          !window.confirm(
+            'Clear saved recovery links? This does not change your YouTube playlist.',
+          )
+        )
+          break;
+        try {
+          await extension.storage.local.set({ recovery: [] });
+          recovery = [];
+          renderRecovery();
+        } catch {
+          status('Could not clear recovery links.');
+        }
+        break;
       }
-      selected.clear();
-      records
-        .filter((v) => WLP.older(firstSeen[v.id], days))
-        .forEach((v) => selected.add(v.id));
-      status(
-        'Selected by first-seen date. Review the checkboxes before removing.',
-      );
-    }
-    if (action === 'load') {
-      const next = continuation();
-      if (!next) {
+      case 'watched':
+        selected.clear();
+        records
+          .filter((v) => v.progress >= 100)
+          .forEach((v) => selected.add(v.id));
+        break;
+      case 'age': {
+        const days = Number(panel.querySelector('#wlp-days').value);
+        if (!Number.isInteger(days) || days < 1) {
+          status('Enter a whole number of days greater than zero.');
+          return;
+        }
+        selected.clear();
+        records
+          .filter((v) => WLP.older(firstSeen[v.id], days))
+          .forEach((v) => selected.add(v.id));
+        status(
+          'Selected by first-seen date. Review the checkboxes before removing.',
+        );
+        break;
+      }
+      case 'load': {
+        const next = continuation();
+        if (!next) break;
+        // Temporarily restore native ordering/visibility so the continuation sentinel stays reachable.
+        if (!nativeOrder[sortChoice]) {
+          sortChoice = 'original';
+          panel.querySelector('#wlp-sort').value = 'original';
+        }
+        panel.querySelector('#wlp-filter').value = 'all';
+        panel.querySelector('#wlp-search').value = '';
         apply();
-        return;
+        next.scrollIntoView({ block: 'end', behavior: 'smooth' });
+        status('Waiting for YouTube to load more videos…');
+        break;
       }
-      // Temporarily restore native ordering/visibility so the continuation sentinel stays reachable.
-      if (!nativeOrder[sortChoice]) {
-        sortChoice = 'original';
-        panel.querySelector('#wlp-sort').value = 'original';
-      }
-      panel.querySelector('#wlp-filter').value = 'all';
-      panel.querySelector('#wlp-search').value = '';
-      apply();
-      next.scrollIntoView({ block: 'end', behavior: 'smooth' });
-      status('Waiting for YouTube to load more videos…');
+      case 'export':
+        downloadLinks(records, 'watch-later.txt');
+        break;
+      case 'remove':
+        await removeSelected();
+        break;
     }
-    if (action === 'export') {
-      downloadLinks(records, 'watch-later.txt');
-    }
-    if (action === 'remove') await removeSelected();
     apply();
   }
 
@@ -787,7 +814,8 @@
         const before = records.length;
         status(`Loading entire playlist… ${records.length} videos loaded.`);
         next.scrollIntoView({ block: 'end', behavior: 'instant' });
-        next.querySelector('button')?.click();
+        // The sentinel's trigger may render as a child button or as the element itself.
+        (next.querySelector('button') ?? next).click();
         const deadline = Date.now() + 15000;
         while (
           active() &&
@@ -927,19 +955,19 @@
           savedAt: Date.now(),
           state: 'attempted',
         };
-        const saved = [
+        const saved = trimRecovery([
           ...recovery.filter((previous) => previous.id !== video.id),
           entry,
-        ];
+        ]);
         // Persist links before the destructive click. A failed save must stop the queue.
         try {
           await extension.storage.local.set({ recovery: saved });
+          recovery = saved;
         } catch {
           throw new Error(
             'Recovery links could not be saved. Removal stopped.',
           );
         }
-        recovery = saved;
         renderRecovery();
         if (stopped || !active()) break;
         item.click();
@@ -949,7 +977,7 @@
         selected.delete(video.id);
         removed++;
         entry.state = 'removed';
-        await extension.storage.local.set({ recovery });
+        await saveRecovery();
         renderRecovery();
         await sleep(500);
       }
@@ -965,7 +993,6 @@
   }
 
   new MutationObserver((mutations) => {
-    if (!document) return;
     document.documentElement?.toggleAttribute('data-wlp-watch-later', active());
     if (
       mutations.every(
