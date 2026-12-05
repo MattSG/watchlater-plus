@@ -6,9 +6,27 @@ const {
   readdir,
   copyFile,
 } = require('node:fs/promises');
+const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { unzipSync } = require('fflate');
+
+function webExtBin() {
+  // web-ext's package.json is not exportable, so resolve the package entry
+  // and read its manifest from disk for the bin path.
+  const packageDir = path.dirname(
+    require.resolve('web-ext', { paths: [path.join(__dirname, '..')] }),
+  );
+  const manifest = JSON.parse(
+    fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'),
+  );
+  const bin = manifest.bin?.['web-ext'];
+  if (!bin) throw new Error('web-ext does not declare a bin entry.');
+  const executable = path.join(packageDir, bin);
+  if (!fs.existsSync(executable))
+    throw new Error(`web-ext bin missing: ${executable}`);
+  return executable;
+}
 
 function unpackPackage(bytes, expectedVersion) {
   const entries = unzipSync(bytes);
@@ -94,7 +112,7 @@ async function main() {
   command(
     process.execPath,
     [
-      path.join(root, 'node_modules/web-ext/bin/web-ext.js'),
+      webExtBin(),
       'sign',
       '--source-dir',
       source,
@@ -143,4 +161,4 @@ if (require.main === module)
     console.error(error.message);
     process.exitCode = 1;
   });
-module.exports = { unpackPackage };
+module.exports = { unpackPackage, webExtBin };

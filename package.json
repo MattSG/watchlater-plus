@@ -10,6 +10,7 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "node scripts/build.cjs",
+    "build:docs": "node scripts/docs-assets.cjs",
     "lint:firefox": "web-ext lint --source-dir dist/firefox --warnings-as-errors",
     "test:firefox": "node scripts/firefox-harness.cjs",
     "validate": "npm run lint && npm run lint:actions && npm run format:check && npm test && npm run build && npm run lint:firefox",
