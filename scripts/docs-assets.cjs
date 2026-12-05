@@ -1,6 +1,7 @@
 // Generates the committed marketing images: docs/images (README),
 // docs/store (store listing) and the icon files derived from icon.svg.
 const fs = require('node:fs/promises');
+const os = require('node:os');
 const path = require('node:path');
 const { chromium } = require('playwright');
 
@@ -9,7 +10,7 @@ const root = path.resolve(__dirname, '..');
 async function screenshot(target, fixture) {
   const images = path.join(root, target.dir);
   await fs.mkdir(images, { recursive: true });
-  const profile = await fs.mkdtemp(path.join(root, 'output/playwright/docs-'));
+  const profile = await fs.mkdtemp(path.join(os.tmpdir(), 'wlp-docs-'));
   const context = await chromium.launchPersistentContext(profile, {
     channel: 'chromium',
     headless: true,
@@ -81,6 +82,7 @@ async function screenshot(target, fixture) {
     });
   } finally {
     await context.close();
+    await fs.rm(profile, { recursive: true, force: true });
   }
 }
 

@@ -6,6 +6,7 @@ const {
   readdir,
   copyFile,
 } = require('node:fs/promises');
+const fs = require('node:fs');
 const { spawnSync } = require('node:child_process');
 const path = require('node:path');
 const { unzipSync } = require('fflate');
@@ -17,15 +18,12 @@ function webExtBin() {
     require.resolve('web-ext', { paths: [path.join(__dirname, '..')] }),
   );
   const manifest = JSON.parse(
-    require('node:fs').readFileSync(
-      path.join(packageDir, 'package.json'),
-      'utf8',
-    ),
+    fs.readFileSync(path.join(packageDir, 'package.json'), 'utf8'),
   );
   const bin = manifest.bin?.['web-ext'];
   if (!bin) throw new Error('web-ext does not declare a bin entry.');
   const executable = path.join(packageDir, bin);
-  if (!require('node:fs').existsSync(executable))
+  if (!fs.existsSync(executable))
     throw new Error(`web-ext bin missing: ${executable}`);
   return executable;
 }

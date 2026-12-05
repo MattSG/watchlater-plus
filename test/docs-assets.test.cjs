@@ -1,25 +1,29 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { existsSync } = require('node:fs');
+const { existsSync, readFileSync, readdirSync } = require('node:fs');
 const path = require('node:path');
 const { webExtBin } = require('../scripts/sign-firefox.cjs');
 
 const root = path.resolve(__dirname, '..');
 
-test('the docs asset generator covers every committed image', () => {
-  const source = require('node:fs').readFileSync(
+test('the docs asset generator writes every committed image', () => {
+  const source = readFileSync(
     path.join(root, 'scripts/docs-assets.cjs'),
     'utf8',
   );
-  assert.ok(source.includes("dir: 'docs/images'"));
-  assert.ok(source.includes("dir: 'docs/store'"));
-  assert.ok(source.includes("path.join(out, 'icon-128.png')"));
-  assert.ok(source.includes('watchlater-plus.ico'));
-  assert.ok(existsSync(path.join(root, 'docs/store/icon.svg')));
+  const committed = ['docs/images', 'docs/store'].flatMap((dir) =>
+    readdirSync(path.join(root, dir)).filter(
+      (name) => name !== 'icon.svg' && !name.endsWith('.md'),
+    ),
+  );
+  assert.ok(committed.length > 0);
+  for (const name of committed)
+    assert.ok(source.includes(`'${name}'`), `${name} has no generator`);
 });
 
 test('web-ext resolves through its package entry, not a hardcoded path', () => {
   const bin = webExtBin();
-  assert.match(bin, /web-ext[\\/]+bin[\\/]+web-ext\.js$/);
+  const pkg = path.dirname(require.resolve('web-ext', { paths: [root] }));
+  assert.ok(path.resolve(bin).startsWith(path.resolve(pkg, '..')));
   assert.equal(existsSync(bin), true);
 });

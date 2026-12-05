@@ -28,8 +28,8 @@ npm run test:firefox
 `npm run build` writes the two browser directories and packages to `dist/` using a
 runtime-file allowlist. The Firefox manifest includes its add-on ID and Firefox
 142+ requirement. Tests use sample pages and isolated profiles, never your account.
-`npm test` also rebuilds `dist/` through the build test, so it can leave fresh
-archives behind. Both directories are ignored.
+The build test builds into a temporary directory, so `npm test` leaves `dist/`
+untouched.
 
 `npm run build:docs` regenerates the committed images in `docs/images` (README)
 and `docs/store` (store listing) with Playwright, including the icon files derived
